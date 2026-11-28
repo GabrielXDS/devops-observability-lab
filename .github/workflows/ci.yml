@@ -1,0 +1,25 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test
+      - run: docker compose config --quiet
+      - run: docker compose up -d --build
+      - name: Smoke test
+        run: |
+          curl --fail --retry 20 --retry-connrefused --retry-delay 2 http://localhost:8080/healthz
+          curl --fail --retry 20 --retry-connrefused --retry-delay 2 http://localhost:9090/-/ready
+          curl --fail http://localhost:8080/metrics
+          docker compose exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
+      - if: always()
+        run: docker compose logs && docker compose down
